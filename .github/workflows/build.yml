@@ -1,0 +1,45 @@
+name: Build mod
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find and unzip the mod source
+        run: |
+          shopt -s nullglob globstar
+          best=""
+          best_v="0"
+          for z in **/*.zip; do
+            v=$(unzip -p "$z" build.gradle 2>/dev/null | grep "^version" | cut -d"'" -f2)
+            [ -z "$v" ] && continue
+            if [ "$(printf '%s\n%s\n' "$best_v" "$v" | sort -V | tail -n 1)" = "$v" ]; then
+              best="$z"
+              best_v="$v"
+            fi
+          done
+          if [ -z "$best" ]; then
+            echo "::error::No mod source zip found. Upload sliding-door-source.zip to the repository."
+            exit 1
+          fi
+          echo "Building $best (version $best_v)"
+          unzip -o "$best" -d mod
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+
+      - name: Build the jar
+        run: gradle build --no-daemon
+        working-directory: mod
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sliding-door-jar
+          path: mod/build/libs/*.jar
